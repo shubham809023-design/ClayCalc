@@ -31,15 +31,24 @@ jobs:
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
+      - name: Install Android SDK Platform 36 and Build Tools
+        run: |
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0"
+
       - name: Sync Web Assets
         run: |
           mkdir -p android/app/src/main/assets
-          cp index.html styles.css script.js engine.js android/app/src/main/assets/
+          cp index.html theme-init.js styles.css script.js engine.js android/app/src/main/assets/
+
+      - name: Ensure Gradle Wrapper is Executable
+        working-directory: android
+        run: |
+          chmod +x gradlew
 
       - name: Build APK with Gradle
         working-directory: android
         run: |
-          gradle assembleRelease --stacktrace
+          ./gradlew assembleRelease --stacktrace
 
       - name: Prepare APK Files
         run: |

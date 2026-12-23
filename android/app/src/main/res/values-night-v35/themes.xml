@@ -1,0 +1,8 @@
+<resources>
+    <!-- API 35+ enforces edge-to-edge; omit deprecated statusBarColor / navigationBarColor. -->
+    <style name="Theme.ClayCalc" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/clay_bg_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

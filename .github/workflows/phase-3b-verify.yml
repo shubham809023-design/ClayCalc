@@ -1,0 +1,116 @@
+name: Phase 3B Verification (Temporary)
+
+on:
+  push:
+    branches:
+      - phase-3b-verification
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Debug Build & Lint (API 36)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run JavaScript Tests
+        run: node --test test/
+
+      - name: Verify Web Asset Synchronization (SHA-256)
+        run: |
+          for f in engine.js script.js index.html styles.css theme-init.js; do
+            h1=$(sha256sum "$f" | awk '{print $1}')
+            h2=$(sha256sum "android/app/src/main/assets/$f" | awk '{print $1}')
+            echo "$f: root=$h1 android=$h2"
+            if [ "$h1" != "$h2" ]; then
+              echo "HASH MISMATCH for $f"
+              exit 1
+            fi
+          done
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK Licenses
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+
+      - name: Install Android SDK Platform 36 and Build Tools
+        run: |
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Check Wrapper Permissions & Version
+        working-directory: android
+        run: |
+          ls -la gradlew gradle/wrapper/
+          chmod +x gradlew
+          ./gradlew --no-daemon --version
+
+      - name: Run assembleDebug
+        id: assemble_debug
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --max-workers=2 :app:assembleDebug --stacktrace
+
+      - name: Verify Debug APK Artifact
+        if: steps.assemble_debug.outcome == 'success'
+        run: |
+          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "Debug APK not found at $APK_PATH"
+            find android/app/build/outputs/apk -type f
+            exit 1
+          fi
+          ls -lh "$APK_PATH"
+          stat -c "Size (bytes): %s" "$APK_PATH"
+          sha256sum "$APK_PATH"
+
+      - name: Run lintDebug
+        id: lint_debug
+        if: always()
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --max-workers=2 :app:lintDebug --stacktrace
+
+      - name: Print Lint Summary (if generated)
+        if: always()
+        run: |
+          for f in android/app/build/reports/lint-results-debug.txt android/app/build/reports/lint-results-debug.xml; do
+            if [ -f "$f" ]; then
+              echo "=== $f ==="
+              head -n 120 "$f"
+            fi
+          done
+
+      - name: Upload Debug APK Artifact
+        if: steps.assemble_debug.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClayCalc-phase-3b-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+
+      - name: Upload Lint Reports Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClayCalc-phase-3b-lint-reports
+          path: android/app/build/reports/lint-results-debug.*
+          if-no-files-found: warn
+          retention-days: 7

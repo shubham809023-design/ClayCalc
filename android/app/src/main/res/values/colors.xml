@@ -3,4 +3,5 @@
     <color name="primary">#E8815D</color>
     <color name="primary_dark">#C45E3B</color>
     <color name="clay_bg">#EFE3D6</color>
+    <color name="clay_bg_dark">#241B25</color>
 </resources>

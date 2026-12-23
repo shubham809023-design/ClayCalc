@@ -31,7 +31,15 @@
         continue;
       }
 
-      const num = rest.match(/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/i);
+      // Scientific notation: number followed by e/E and exponent (e.g., 2e+3, 1.5E-10)
+      const sciNum = rest.match(/^(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+/i);
+      if (sciNum) {
+        tokens.push({ type: 'number', value: Number(sciNum[0]) });
+        i += sciNum[0].length;
+        continue;
+      }
+
+      const num = rest.match(/^(?:\d+(?:\.\d*)?|\.\d+)/i);
       if (num) {
         tokens.push({ type: 'number', value: Number(num[0]) });
         i += num[0].length;
@@ -227,6 +235,13 @@
     return String(input) + ')'.repeat(open);
   }
 
+  // Values re-enter the parser via script.js (continue-after-equals, history),
+  // so formatted output must stay parseable: "M×10^E", never "MeE" — the
+  // tokenizer treats "e" as Euler's constant, not an exponent marker.
+  function toPowerNotation(str) {
+    return str.replace(/^(-?)(.+?)e([+-]?\d+)$/, '$1$2×10^$3');
+  }
+
   function format(value, options) {
     const settings = options || {};
     const grouping = settings.grouping !== false;
@@ -236,14 +251,16 @@
 
     const abs = Math.abs(value);
     if (abs !== 0 && (abs >= 1e12 || abs < 1e-9)) {
-      return value
-        .toExponential(8)
-        .replace(/\.?0+e/, 'e')
-        .replace('e+', 'e');
+      return toPowerNotation(
+        value
+          .toExponential(8)
+          .replace(/\.?0+e/, 'e')
+          .replace('e+', 'e')
+      );
     }
 
     const str = String(Number(value.toPrecision(12)));
-    if (str.includes('e')) return str.replace('e+', 'e');
+    if (str.includes('e')) return toPowerNotation(str);
     if (!grouping) return str;
 
     const parts = str.split('.');

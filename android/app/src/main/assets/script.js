@@ -143,7 +143,7 @@
     clearError();
 
     if (state.justEvaluated) {
-      if (BINARY.has(value) || value === '%') {
+      if (BINARY.has(value) || value === '%' || value === '^2') {
         state.expr = Engine.format(state.lastValue, { grouping: false }) + value;
         state.preview = state.lastValue;
         state.justEvaluated = false;
@@ -161,6 +161,9 @@
         const tail = state.expr.split(/[+−×÷^()%]/).pop();
         if (tail.includes('.')) return;
         state.expr += '.';
+      } else if (last === 'π' || last === 'e' || last === ')' || last === '!') {
+        // After constants, closing paren, or factorial: explicit multiplication
+        state.expr += '×0.';
       } else {
         state.expr += '0.';
       }
@@ -190,13 +193,29 @@
       }
 
       if (BINARY.has(last)) {
-        if (last === '−' && state.expr.length > 1) {
-          const before = state.expr.slice(0, -1);
-          if (/[×÷^]$/.test(before)) {
-            state.expr = before.slice(0, -1) + (value === '−' ? '×−' : value);
+        if (last === '−') {
+          if (state.expr.length === 1) {
+            // Just leading minus '−': ignore any binary operator, keep '−'
             refresh();
             return;
           }
+          const before = state.expr.slice(0, -1);
+          if (before.endsWith('(')) {
+            // Unary minus right after '(' -> keep '(−', ignore binary operator
+            refresh();
+            return;
+          }
+          if (/[×÷^]$/.test(before)) {
+            // Repeating '−' after '×', '÷', or '^' keeps the operator and unary minus intact;
+            // any other binary operator replaces the whole pair (e.g. '5×−' + '+' -> '5+')
+            state.expr = value === '−' ? state.expr : before.slice(0, -1) + value;
+            refresh();
+            return;
+          }
+          // Normal binary subtraction '5−' followed by operator -> replace
+          state.expr = state.expr.slice(0, -1) + value;
+          refresh();
+          return;
         }
         state.expr = state.expr.slice(0, -1) + value;
         refresh();
@@ -244,15 +263,20 @@
       return;
     }
 
-    const fnMatch = state.expr.match(/(?:asin|acos|atan|sin|cos|tan|ln|log|sqrt)\($/);
-    if (fnMatch) {
-      state.expr = state.expr.slice(0, -fnMatch[0].length);
-    } else if (state.expr.endsWith('√(')) {
-      state.expr = state.expr.slice(0, -2);
-    } else if (state.expr.endsWith('^2')) {
-      state.expr = state.expr.slice(0, -2);
+    // Check for (e) first (Euler constant button inserts "(e)")
+    if (state.expr.endsWith('(e)')) {
+      state.expr = state.expr.slice(0, -3);
     } else {
-      state.expr = state.expr.slice(0, -1);
+      const fnMatch = state.expr.match(/(?:asin|acos|atan|sin|cos|tan|ln|log|sqrt)\($/);
+      if (fnMatch) {
+        state.expr = state.expr.slice(0, -fnMatch[0].length);
+      } else if (state.expr.endsWith('√(')) {
+        state.expr = state.expr.slice(0, -2);
+      } else if (state.expr.endsWith('^2')) {
+        state.expr = state.expr.slice(0, -2);
+      } else {
+        state.expr = state.expr.slice(0, -1);
+      }
     }
 
     if (!state.expr) state.preview = 0;
@@ -286,14 +310,15 @@
       return;
     }
 
-    const wrapped = state.expr.match(/\(−(\d+\.?\d*)\)$/);
+    const wrapped = state.expr.match(/\(−(\d+(?:\.\d*)?)\)$/);
     if (wrapped) {
       state.expr = state.expr.slice(0, wrapped.index) + wrapped[1];
       refresh();
       return;
     }
 
-    const number = state.expr.match(/(\d+\.?\d*)$/);
+    // Match numbers including decimals like .5, 0.5, 5, 5.0, etc.
+    const number = state.expr.match(/(\d+(?:\.\d*)?|\.\d+)$/);
     if (number) {
       const before = state.expr.slice(0, state.expr.length - number[0].length);
       state.expr = before + '(−' + number[0] + ')';
@@ -648,7 +673,11 @@
       '(': '(',
       ')': ')',
       '.': '.',
-      ',': '.'
+      ',': '.',
+      e: 'e',
+      E: 'e',
+      p: 'π',
+      P: 'π'
     };
 
     if (/^[0-9]$/.test(key)) {
