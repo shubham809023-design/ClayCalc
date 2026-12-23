@@ -24,7 +24,7 @@ jobs:
           node-version: '22'
 
       - name: Run JavaScript Tests
-        run: node --test test/
+        run: node --test test/*.test.mjs
 
       - name: Verify Web Asset Synchronization (SHA-256)
         run: |
