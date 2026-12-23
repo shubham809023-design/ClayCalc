@@ -99,7 +99,7 @@ jobs:
           done
 
       - name: Upload Debug APK Artifact
-        if: steps.assemble_debug.outcome == 'success'
+        if: always() && steps.assemble_debug.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: ClayCalc-phase-3b-debug-apk
